@@ -42,7 +42,7 @@ rag_gemini_faiss/
 │   ├── config.py          # settings (env + defaults)
 │   ├── gemini_client.py   # embeddings + generation, rate-limit retries
 │   ├── loaders.py         # PDF / DOCX / TXT / MD
-│   ├── chunking.py        # semantic chunker
+│   ├── chunking.py        # five chunking strategies
 │   ├── store.py           # persistent FAISS + SQLite store
 │   ├── retrieval.py       # hybrid retriever (dense + BM25 + fusion)
 │   └── pipeline.py        # IngestionPipeline, RAGPipeline
@@ -100,6 +100,55 @@ python query.py "How does hybrid retrieval work?" --top-k 5 --alpha 0.5
 python query.py "error E-4021" --alpha 0.2 --retrieve-only   # no generation call
 ```
 > If you ingest from the CLI while Streamlit is running, click **↻ Reload index from disk** in the sidebar.
+
+## Chunking Strategies – Implementation and Results
+
+This project implements and tests five different chunking strategies to study how document segmentation affects RAG ingestion and retrieval.
+
+### Implemented Strategies
+
+1. **Fixed-size chunking:** Splits documents into chunks of a configured character size with overlap.
+2. **Recursive chunking:** Splits text using hierarchical separators while attempting to preserve meaningful text boundaries.
+3. **Semantic chunking:** Uses embedding similarity between sentence windows to identify topic changes and create contextually meaningful chunks.
+4. **Markdown / Structure-aware chunking:** Uses Markdown headings and document structure to preserve related sections together.
+5. **Parent-child chunking:** Creates larger parent sections and smaller child chunks. Child chunks are embedded and retrieved, while their parent context is used to improve answer generation.
+
+### Ingestion Results
+
+All five strategies were successfully tested using the same WHO Physical Activity sample document.
+
+| Chunking Strategy | Chunks Generated | Ingestion Status |
+|---|---:|---|
+| Fixed | 6 | Successful |
+| Recursive | 7 | Successful |
+| Semantic | 7 | Successful |
+| Markdown | 10 | Successful |
+| Parent-child | 18 | Successful |
+
+**Storage verification:** The FAISS and SQLite index reported 768-dimensional embeddings, with the stored vector count matching the chunk count after each successful ingestion.
+
+### Offline Test Results
+
+The offline smoke tests were executed without requiring a Gemini API key.
+
+```text
+All offline tests passed
+```
+
+Tests covered:
+- Semantic chunking and topic-shift detection
+- End-to-end document ingestion
+- Duplicate-document detection
+- SQLite persistence
+- FAISS index rebuilding
+- Hybrid dense and BM25 retrieval
+- RRF and weighted fusion
+- Document deletion
+
+**Observation:** Different chunking strategies generated different numbers of chunks from the same source document. Parent-child generated more searchable child chunks because it separates retrieval-sized chunks from their larger parent context.
+
+*Note: Chunk counts are ingestion results, not a benchmark proving that one strategy has better retrieval accuracy. A separate evaluation using common questions and relevance measurements is needed to determine retrieval quality.*
+
 
 ## Persistence
 
